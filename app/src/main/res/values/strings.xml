@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">OG NBA Wins</string>
+    <string name="nav_standings">Standings</string>
+    <string name="nav_games">Games</string>
+    <string name="nav_draft">Draft</string>
+    <string name="nav_recap">Recap</string>
+    <string name="nav_profile">Profile</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="share_league">Share League</string>
+    <string name="join_league">Add Shared League</string>
+    <string name="create_league">Create League</string>
+    <string name="import_google_sheet">Link Google Sheet</string>
+    <string name="season_label">2026–27 NBA SEASON</string>
+</resources>

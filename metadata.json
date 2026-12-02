@@ -1,0 +1,6 @@
+{
+  "name": "OG NBA Wins",
+  "description": "Cloud-synced 2026-27 NBA Wins League tracker with live standings, Google Sheet import, league sharing, daily win impact, and AI weekly recaps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

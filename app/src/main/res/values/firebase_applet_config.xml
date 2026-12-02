@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-ognbawin-a5d90955-5164-4538-8b0f-b107d6ca7e29</string>
+    <string name="recaptcha_site_key" translatable="false">6LdqZC8uAAAAAB1eui2MjCD_PyXqVKGU1pM__OJI</string>
+</resources>

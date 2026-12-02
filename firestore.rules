@@ -1,0 +1,299 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isLeagueMember(leagueId) {
+      return exists(/databases/$(database)/documents/leagues/$(leagueId)) &&
+             request.auth.uid in get(/databases/$(database)/documents/leagues/$(leagueId)).data.memberUids;
+    }
+
+    function isLeagueCommissioner(leagueId) {
+      return exists(/databases/$(database)/documents/leagues/$(leagueId)) &&
+             get(/databases/$(database)/documents/leagues/$(leagueId)).data.commissionerUid == request.auth.uid;
+    }
+
+    function isLeagueCommissionerAfter(leagueId) {
+      return existsAfter(/databases/$(database)/documents/leagues/$(leagueId)) &&
+             getAfter(/databases/$(database)/documents/leagues/$(leagueId)).data.commissionerUid == request.auth.uid;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.nickname is string && data.nickname.size() <= 30 &&
+             data.email is string && data.email.size() <= 120 &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.favoriteTeamAbbrev is string && data.favoriteTeamAbbrev.size() <= 10 &&
+             data.bio is string && data.bio.size() <= 160 &&
+             data.savedLeagueIds is list && data.savedLeagueIds.size() <= 30 &&
+             (data.savedLeagueIds.size() == 0 || data.savedLeagueIds[0] is string) &&
+             data.activeLeagueId is string && data.activeLeagueId.size() <= 128 &&
+             data.onboardingComplete is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeague(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.season is string && data.season.size() >= 1 && data.season.size() <= 20 &&
+             data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 12 &&
+             data.inviteCode.matches('^[A-Z0-9]+$') &&
+             data.commissionerUid is string && data.commissionerUid.size() >= 1 && data.commissionerUid.size() <= 128 &&
+             data.commissionerName is string && data.commissionerName.size() >= 1 && data.commissionerName.size() <= 60 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.memberUids[0] is string &&
+             data.commissionerUid in data.memberUids &&
+             data.teamsPerManager is int && data.teamsPerManager >= 1 && data.teamsPerManager <= 15 &&
+             data.draftLocked is bool &&
+             data.managerCount is int && data.managerCount >= 0 && data.managerCount <= 30 &&
+             data.linkedSheetUrl is string && data.linkedSheetUrl.size() <= 500 &&
+             data.linkedSheetId is string && data.linkedSheetId.size() <= 128 &&
+             data.linkedSheetGid is string && data.linkedSheetGid.size() <= 40 &&
+             (!('lastSheetSyncAt' in data) || data.lastSheetSyncAt == null || isValidTimestamp(data.lastSheetSyncAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeagueInvite(data) {
+      return isValidId(data.leagueId) &&
+             data.leagueName is string && data.leagueName.size() >= 1 && data.leagueName.size() <= 60 &&
+             data.season is string && data.season.size() >= 1 && data.season.size() <= 20 &&
+             data.commissionerUid is string && data.commissionerUid.size() >= 1 && data.commissionerUid.size() <= 128 &&
+             data.commissionerName is string && data.commissionerName.size() >= 1 && data.commissionerName.size() <= 60 &&
+             data.managerCount is int && data.managerCount >= 0 && data.managerCount <= 30 &&
+             data.hasLinkedSheet is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRosterBoard(data, leagueId) {
+      return data.leagueId == leagueId &&
+             data.managers is list && data.managers.size() <= 30 &&
+             (data.managers.size() == 0 || data.managers[0] is map) &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRecapsBoard(data, leagueId) {
+      return data.leagueId == leagueId &&
+             data.entries is list && data.entries.size() <= 20 &&
+             (data.entries.size() == 0 || data.entries[0] is map) &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. PRIVATE USER PROFILES & SAVED LEAGUES ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'nickname', 'email',
+                         'favoriteTeamAbbrev', 'bio', 'savedLeagueIds',
+                         'activeLeagueId', 'onboardingComplete', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'nickname', 'email', 'photoUrl',
+                         'favoriteTeamAbbrev', 'bio', 'savedLeagueIds',
+                         'activeLeagueId', 'onboardingComplete', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'nickname', 'email', 'photoUrl',
+                         'favoriteTeamAbbrev', 'bio', 'savedLeagueIds',
+                         'activeLeagueId', 'onboardingComplete', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- 2. CLOUD-SYNCED NBA WINS LEAGUES ---
+    match /leagues/{leagueId} {
+      allow get: if isSignedIn() && isValidId(leagueId) && (request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() && (request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(leagueId) &&
+                       isValidLeague(incoming()) &&
+                       incoming().commissionerUid == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       (request.auth.uid in incoming().memberUids) &&
+                       incoming().keys().hasAll([
+                         'name', 'season', 'inviteCode', 'commissionerUid', 'commissionerName',
+                         'memberUids', 'teamsPerManager', 'draftLocked', 'managerCount',
+                         'linkedSheetUrl', 'linkedSheetId', 'linkedSheetGid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'season', 'inviteCode', 'commissionerUid', 'commissionerName',
+                         'memberUids', 'teamsPerManager', 'draftLocked', 'managerCount',
+                         'linkedSheetUrl', 'linkedSheetId', 'linkedSheetGid', 'lastSheetSyncAt',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(leagueId) &&
+                       isValidLeague(incoming()) &&
+                       incoming().commissionerUid == existing().commissionerUid &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().season == existing().season &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Commissioner updates league settings or linked Google Sheet
+                         (
+                           existing().commissionerUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'commissionerName', 'teamsPerManager', 'draftLocked',
+                             'managerCount', 'linkedSheetUrl', 'linkedSheetId', 'linkedSheetGid',
+                             'lastSheetSyncAt', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Authenticated user joins via invite code (self-append to memberUids only)
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           (request.auth.uid in incoming().memberUids) &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         ) ||
+                         // Action 3: Non-commissioner member leaves saved league (self-remove from memberUids only)
+                         (
+                           (request.auth.uid in existing().memberUids) &&
+                           existing().commissionerUid != request.auth.uid &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(leagueId) && existing().commissionerUid == request.auth.uid;
+
+      // --- 3. LEAGUE BOARDS (ROSTER & RECAPS) ---
+      match /boards/{boardId} {
+        allow get: if isSignedIn() &&
+                      isValidId(leagueId) &&
+                      boardId in ['roster', 'recaps'] &&
+                      isLeagueMember(leagueId);
+        allow list: if false;
+
+        allow create: if isSignedIn() && isValidId(leagueId) && (
+          (
+            boardId == 'roster' &&
+            isValidRosterBoard(incoming(), leagueId) &&
+            incoming().keys().hasAll(['leagueId', 'managers', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['leagueId', 'managers', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+            isLeagueCommissionerAfter(leagueId)
+          ) ||
+          (
+            boardId == 'recaps' &&
+            isValidRecapsBoard(incoming(), leagueId) &&
+            incoming().keys().hasAll(['leagueId', 'entries', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['leagueId', 'entries', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+            (isLeagueCommissionerAfter(leagueId) || isLeagueMember(leagueId))
+          )
+        );
+
+        allow update: if isSignedIn() && isValidId(leagueId) && (
+          (
+            boardId == 'roster' &&
+            isValidRosterBoard(incoming(), leagueId) &&
+            incoming().leagueId == existing().leagueId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['managers', 'updatedByUid', 'updatedAt']) &&
+            isLeagueMember(leagueId)
+          ) ||
+          (
+            boardId == 'recaps' &&
+            isValidRecapsBoard(incoming(), leagueId) &&
+            incoming().leagueId == existing().leagueId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'updatedByUid', 'updatedAt']) &&
+            isLeagueMember(leagueId)
+          )
+        );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(leagueId) &&
+                         boardId in ['roster', 'recaps'] &&
+                         isLeagueCommissioner(leagueId);
+      }
+    }
+
+    // --- 4. EXACT-CODE LEAGUE INVITE LOOKUP ---
+    match /leagueInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidId(inviteCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       isValidLeagueInvite(incoming()) &&
+                       incoming().commissionerUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'leagueId', 'leagueName', 'season', 'commissionerUid',
+                         'commissionerName', 'managerCount', 'hasLinkedSheet',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'leagueId', 'leagueName', 'season', 'commissionerUid',
+                         'commissionerName', 'managerCount', 'hasLinkedSheet',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       existsAfter(/databases/$(database)/documents/leagues/$(incoming().leagueId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteCode) &&
+                       isValidLeagueInvite(incoming()) &&
+                       existing().commissionerUid == request.auth.uid &&
+                       incoming().commissionerUid == existing().commissionerUid &&
+                       incoming().leagueId == existing().leagueId &&
+                       incoming().season == existing().season &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'leagueName', 'commissionerName', 'managerCount',
+                         'hasLinkedSheet', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(inviteCode) && existing().commissionerUid == request.auth.uid;
+    }
+  }
+}

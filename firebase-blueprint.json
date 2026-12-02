@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and saved leagues library scoped to the signed-in Google user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "displayName": { "type": "string", "description": "User's full display name shown across leagues." },
+        "nickname": { "type": "string", "description": "Optional league handle or nickname." },
+        "email": { "type": "string", "description": "User email from Google Sign-In." },
+        "photoUrl": { "type": "string", "description": "Optional Google account avatar URL." },
+        "favoriteTeamAbbrev": { "type": "string", "description": "User's favorite NBA team abbreviation (e.g. OKC, NYK)." },
+        "bio": { "type": "string", "description": "Short personal bio or league tagline." },
+        "savedLeagueIds": { "type": "array", "description": "Ordered list of saved league IDs belonging to or joined by the user." },
+        "activeLeagueId": { "type": "string", "description": "Currently selected league ID." },
+        "onboardingComplete": { "type": "boolean", "description": "Whether the user has completed initial profile setup." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "nickname",
+        "email",
+        "favoriteTeamAbbrev",
+        "bio",
+        "savedLeagueIds",
+        "activeLeagueId",
+        "onboardingComplete",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "League": {
+      "title": "League",
+      "description": "Cloud-synced 2026-27 NBA Wins League with commissioner controls, member list, invite code, and optional linked Google Sheet.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "League display name." },
+        "season": { "type": "string", "description": "NBA season label (e.g. 2026-27)." },
+        "inviteCode": { "type": "string", "description": "6-character uppercase shareable invite code." },
+        "commissionerUid": { "type": "string", "description": "UID of the league commissioner." },
+        "commissionerName": { "type": "string", "description": "Display name of the commissioner." },
+        "memberUids": { "type": "array", "description": "UIDs of authenticated users who have saved/joined this league." },
+        "teamsPerManager": { "type": "integer", "description": "Target drafted NBA teams per manager." },
+        "draftLocked": { "type": "boolean", "description": "Whether non-commissioner draft edits are locked." },
+        "managerCount": { "type": "integer", "description": "Number of manager slots on the league roster board." },
+        "linkedSheetUrl": { "type": "string", "description": "Optional Google Sheets sharing URL linked to this league." },
+        "linkedSheetId": { "type": "string", "description": "Extracted Google Spreadsheet ID if linked." },
+        "linkedSheetGid": { "type": "string", "description": "Optional Google Sheet tab gid if linked." },
+        "lastSheetSyncAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp of last Google Sheet sync." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "name",
+        "season",
+        "inviteCode",
+        "commissionerUid",
+        "commissionerName",
+        "memberUids",
+        "teamsPerManager",
+        "draftLocked",
+        "managerCount",
+        "linkedSheetUrl",
+        "linkedSheetId",
+        "linkedSheetGid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeagueInvite": {
+      "title": "LeagueInvite",
+      "description": "Exact-code invite lookup document enabling authenticated users to preview and add a shared league to their saved leagues.",
+      "type": "object",
+      "properties": {
+        "leagueId": { "type": "string", "description": "Target league document ID." },
+        "leagueName": { "type": "string", "description": "Display name of the shared league." },
+        "season": { "type": "string", "description": "Season label (e.g. 2026-27)." },
+        "commissionerUid": { "type": "string", "description": "UID of the commissioner who owns the invite." },
+        "commissionerName": { "type": "string", "description": "Display name of the commissioner." },
+        "managerCount": { "type": "integer", "description": "Current number of managers in the league." },
+        "hasLinkedSheet": { "type": "boolean", "description": "Whether the league is linked to a Google Sheet." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "leagueId",
+        "leagueName",
+        "season",
+        "commissionerUid",
+        "commissionerName",
+        "managerCount",
+        "hasLinkedSheet",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RosterBoard": {
+      "title": "RosterBoard",
+      "description": "Single atomic document storing all manager slots and drafted NBA team abbreviations for a league.",
+      "type": "object",
+      "properties": {
+        "leagueId": { "type": "string", "description": "Parent league document ID." },
+        "managers": { "type": "array", "description": "Bounded list (max 30) of manager roster maps." },
+        "updatedByUid": { "type": "string", "description": "UID of the user who last updated the roster board." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["leagueId", "managers", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "RecapsBoard": {
+      "title": "RecapsBoard",
+      "description": "Single document storing up to 20 published AI weekly league broadcast recaps.",
+      "type": "object",
+      "properties": {
+        "leagueId": { "type": "string", "description": "Parent league document ID." },
+        "entries": { "type": "array", "description": "Bounded list (max 20) of published AI recap maps." },
+        "updatedByUid": { "type": "string", "description": "UID of the member who last published a recap." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["leagueId", "entries", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile and saved leagues library."
+    },
+    "/leagues/{leagueId}": {
+      "schema": { "$ref": "#/entities/League" },
+      "description": "Cloud-synced NBA Wins League documents queried by memberUids."
+    },
+    "/leagueInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/LeagueInvite" },
+      "description": "Exact-code lookup documents for previewing and saving shared leagues."
+    },
+    "/leagues/{leagueId}/boards/roster": {
+      "schema": { "$ref": "#/entities/RosterBoard" },
+      "description": "Atomic league roster board containing all manager slots and drafted NBA teams."
+    },
+    "/leagues/{leagueId}/boards/recaps": {
+      "schema": { "$ref": "#/entities/RecapsBoard" },
+      "description": "Shared archive of published AI weekly broadcast recaps for league members."
+    }
+  }
+}
